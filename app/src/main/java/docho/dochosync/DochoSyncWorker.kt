@@ -37,9 +37,13 @@ class DochoSyncWorker(context: Context, workerParams: WorkerParameters) :
         private const val TAG = "DochoSync"
         private const val PERIODIC_TAG = "DochoSyncPeriodic"
         private const val SOON_TAG = "DochoSyncSoon"
+        private const val RETURN_TAG = "DochoSyncReturn"
 
         /** How long after a change [syncSoon] syncs; changes made meanwhile go in the same sync. */
         private const val SOON_SECONDS = 15L
+
+        /** The first retry of a failed [syncOnReturn]; the next ones wait twice and three times as long. */
+        private const val RETURN_RETRY_SECONDS = 10L
 
         /** The shortest time Android's periodic work runs at. */
         private const val MIN_BACKGROUND_MINUTES = 15L
@@ -58,6 +62,24 @@ class DochoSyncWorker(context: Context, workerParams: WorkerParameters) :
                 .build()
             // A sync already waiting picks up whatever changed by the time it starts
             context.workManager.enqueueUniqueWork(TAG, ExistingWorkPolicy.KEEP, request)
+        }
+
+        /**
+         * Syncs as the app comes back, to take what other devices changed meanwhile. Unlike
+         * [syncNow] it never waits behind a sync queued earlier: the one queued as the app went
+         * away may still be waiting for the network or a retry, and would leave this device out of
+         * date for minutes. Wi-Fi is often still reconnecting at this point, so a failure is
+         * retried after seconds rather than the usual half minute and up.
+         */
+        fun syncOnReturn(context: Context) {
+            val preferences = context.metroGraph<AppGraph>().dochoSyncPreferences
+            if (!preferences.isConfigured() || !preferences.automatic.get()) return
+            val request = OneTimeWorkRequestBuilder<DochoSyncWorker>()
+                .setConstraints(constraints)
+                .setBackoffCriteria(BackoffPolicy.LINEAR, RETURN_RETRY_SECONDS, TimeUnit.SECONDS)
+                .addTag(RETURN_TAG)
+                .build()
+            context.workManager.enqueueUniqueWork(RETURN_TAG, ExistingWorkPolicy.REPLACE, request)
         }
 
         /**
