@@ -19,6 +19,15 @@
       "screenshots": [],
       "versions": [
         {
+          "version": "0.32.12",
+          "buildVersion": "69",
+          "date": "2026-11-30T08:18:14Z",
+          "localizedDescription": "Version 0.32.12. iOS or iPadOS 18 or higher, on iPhone or iPad.\n\nDownload docho-0.32.12.ipa. It isn't signed, so install it with a sideloader such as AltStore, SideStore or Sideloadly. With a free Apple ID, sideloaded apps have to be refreshed every 7 days.\n\nFixed\n\n• Dōchō Sync catches up when you come back to the app. Picking up a phone or iPad after a while and switching back to Dōchō could leave it showing old progress for several minutes, until the app was closed and opened again. Coming back now always syncs straight away, and tries again within seconds if Wi-Fi is still reconnecting.",
+          "downloadURL": "https://github.com/Grillza/docho/releases/download/v0.32.12/docho-0.32.12.ipa",
+          "size": 88518381,
+          "minOSVersion": "18.0"
+        },
+        {
           "version": "0.32.11",
           "buildVersion": "68",
           "date": "2026-11-15T19:49:11Z",
