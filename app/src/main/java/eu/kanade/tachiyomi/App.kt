@@ -273,7 +273,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     override fun onStart(owner: LifecycleOwner) {
         SecureActivityDelegate.onApplicationStart(this)
         // Dōchō Sync: take what other devices changed while the app was away
-        DochoSyncWorker.syncNow(this)
+        DochoSyncWorker.syncOnReturn(this)
         // and keep up with them while it's open
         dochoSyncWhileOpen?.cancel()
         dochoSyncWhileOpen = scope.launch { DochoSyncWorker.syncWhileOpen(this@App) }
