@@ -63,6 +63,9 @@ final class AppModel {
     var updateChecker = AppUpdateChecker()
     @ObservationIgnored private var lastUpdateCheck: Date?
     @ObservationIgnored fileprivate var dochoSyncWhileOpen: Task<Void, Never>?
+    /// The Dōchō Sync started as the app came back, and the one started as it went away.
+    @ObservationIgnored fileprivate var dochoSyncOnReturn: Task<Void, Never>?
+    @ObservationIgnored fileprivate var dochoSyncGoingAway: Task<Void, Never>?
 
     init(
         settings: KavitaSettings = KavitaSettings(),
@@ -333,16 +336,25 @@ extension AppModel {
         guard dochoSyncSettings.isConfigured, dochoSyncSettings.automatic else { return }
         switch phase {
         case .active:
-            Task { await dochoSync.sync() }
+            // A sync iOS froze as the app went away would hold this one up until its request timed
+            // out, and then take nothing new: let it go, and sync afresh.
+            dochoSyncGoingAway?.cancel()
+            dochoSyncOnReturn?.cancel()
+            dochoSyncOnReturn = Task { [dochoSync] in await dochoSync.syncOnReturn() }
         case .background:
+            dochoSyncOnReturn?.cancel()
             triggers?.submitBackgroundRefresh()
             let task = BackgroundTask()
-            task.id = UIApplication.shared.beginBackgroundTask(withName: "docho-sync") {
-                MainActor.assumeIsolated { task.end() }
-            }
-            Task {
-                await dochoSync.sync()
+            let sync = Task { [dochoSync] in
+                await dochoSync.sync(fresh: true)
                 task.end()
+            }
+            dochoSyncGoingAway = sync
+            task.id = UIApplication.shared.beginBackgroundTask(withName: "docho-sync") {
+                MainActor.assumeIsolated {
+                    sync.cancel()
+                    task.end()
+                }
             }
         }
     }

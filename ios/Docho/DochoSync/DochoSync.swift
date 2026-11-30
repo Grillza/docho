@@ -625,16 +625,41 @@ final class DochoSync {
         Task { await sync() }
     }
 
-    /// Syncs now; a sync already running is waited for instead of starting another.
+    /// Syncs now; a sync already running is waited for instead of starting another. With [fresh],
+    /// one is started after it anyway, since it may have begun before the latest changes were
+    /// there to take (such as one iOS froze as the app went away). Cancelling the caller that
+    /// started a sync cancels the sync, so one frozen mid-request can be let go of.
     @discardableResult
-    func sync() async -> Status {
+    func sync(fresh: Bool = false) async -> Status {
         guard settings.isConfigured else { return .idle }
-        if let running { return await running.value }
+        while let running {
+            let result = await running.value
+            if !fresh { return result }
+            if Task.isCancelled { return result }
+            // Its caller may not have cleared it yet
+            if self.running == running { self.running = nil }
+        }
         let task = Task { await self.runGuarded() }
         running = task
-        let result = await task.value
-        running = nil
+        let result = await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        if running == task { running = nil }
         return result
+    }
+
+    /// Syncs as the app comes back, to take what other devices changed meanwhile. Wi-Fi is often
+    /// still reconnecting then, so a failure is retried after seconds rather than waiting for the
+    /// next sync while open. Stops when cancelled, as the app goes away again.
+    func syncOnReturn() async {
+        for wait in [0, 3, 10, 30] {
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            guard !Task.isCancelled, syncsAutomatically else { return }
+            if case .failed = await sync(fresh: true) { continue }
+            return
+        }
     }
 
     /// Forgets what was synced, so the next sync is a first sync; for a new server or account.
